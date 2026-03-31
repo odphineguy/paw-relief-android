@@ -1,0 +1,28 @@
+# Build outputs
+/build/
+/app/build/
+*.apk
+*.aab
+
+# Gradle
+.gradle/
+/gradle/wrapper/gradle-wrapper.jar
+local.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Signing
+*.keystore
+*.jks
+!debug.keystore
+
+# Service accounts / secrets
+*-service-account.json
+play-service-account.json
+
+# Fastlane
+fastlane/report.xml
+fastlane/README.md

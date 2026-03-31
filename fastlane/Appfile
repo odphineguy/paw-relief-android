@@ -1,0 +1,2 @@
+json_key_file("/Users/abemacmini/Documents/keystores/play-service-account.json")
+package_name("com.abemedia.pawrelief")

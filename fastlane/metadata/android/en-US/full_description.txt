@@ -1,0 +1,25 @@
+Paw Relief helps pet owners track, manage, and understand their dog's allergies. Log symptoms, identify triggers, and get AI-powered analysis to keep your furry friend healthy and comfortable.
+
+KEY FEATURES
+
+• Symptom Tracking — Log symptoms with severity levels (1-10), notes, and photos
+• Trigger Detection — Track environmental, food, and contact triggers
+• AI Analysis — Get AI-powered pattern detection and personalized recommendations (Premium)
+• Allergen Alerts — Real-time pollen counts, AQI levels, and weather conditions for your area
+• Medication Reminders — Never miss a dose with smart reminders
+• Vet Reports — Generate detailed health reports to share with your veterinarian
+• Multi-Pet Support — Manage up to 8 pets on one account
+
+SMART INSIGHTS
+
+Paw Relief uses artificial intelligence to analyze your pet's symptom and trigger data, identifying patterns you might miss. Discover correlations between environmental conditions and flare-ups, track severity trends over time, and receive actionable recommendations.
+
+ALLERGEN MONITORING
+
+Stay ahead of allergy triggers with real-time environmental data including pollen levels, air quality index (AQI), temperature, humidity, and wind conditions — all tailored to your location.
+
+BUILT FOR PET PARENTS
+
+Whether your dog suffers from seasonal allergies, food sensitivities, or environmental reactions, Paw Relief gives you the tools to understand and manage their symptoms effectively. Share detailed reports with your vet for better-informed care.
+
+Paw Relief is not a substitute for professional veterinary care. Always consult your vet for medical advice.
