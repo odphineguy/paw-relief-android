@@ -26,6 +26,9 @@ import androidx.navigation.NavController
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.abemedia.pawrelief.BuildConfig
 import com.abemedia.pawrelief.viewmodel.AppViewModel
 import com.abemedia.pawrelief.viewmodel.AuthViewModel
 import com.abemedia.pawrelief.viewmodel.ThemeMode
@@ -43,6 +46,10 @@ fun SettingsScreen(navController: NavController, viewModel: AppViewModel, authVi
 
     val context = LocalContext.current
     var showThemeDropdown by remember { mutableStateOf(false) }
+
+    val isDeletingAccount by viewModel.isDeletingAccount.collectAsState()
+    val deleteAccountError by viewModel.deleteAccountError.collectAsState()
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -191,7 +198,10 @@ fun SettingsScreen(navController: NavController, viewModel: AppViewModel, authVi
                     }
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     Row(
-                        modifier = Modifier.fillMaxWidth().clickable { /* Delete account logic */ }.padding(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !isDeletingAccount) { showDeleteConfirm = true }
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.padding(end = 16.dp))
@@ -248,11 +258,66 @@ fun SettingsScreen(navController: NavController, viewModel: AppViewModel, authVi
                     Text("Paw Relief", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Text("Version 1.1.0", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                Text("Version ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
             }
             
             Spacer(modifier = Modifier.height(80.dp)) // Extra padding for bottom nav bar
         }
+    }
+
+    // Delete account: confirm first (same wording as the iOS app)
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Delete Account?") },
+            text = {
+                Text("This will permanently delete all your pets, symptom logs, trigger logs, reminders, and account data. This action cannot be undone.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        viewModel.deleteAccount()
+                    }
+                ) {
+                    Text("Delete Everything", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    // Blocking progress while the deletion runs
+    if (isDeletingAccount) {
+        Dialog(
+            onDismissRequest = {},
+            properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)
+        ) {
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator()
+                    Text("Deleting account...", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                }
+            }
+        }
+    }
+
+    deleteAccountError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { viewModel.clearDeleteAccountError() },
+            title = { Text("Delete Failed") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearDeleteAccountError() }) { Text("OK") }
+            }
+        )
     }
 }
 

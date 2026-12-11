@@ -8,16 +8,21 @@ import com.abemedia.pawrelief.BuildConfig
 import com.abemedia.pawrelief.data.*
 import com.abemedia.pawrelief.data.remote.AnalysisResult
 import com.abemedia.pawrelief.data.remote.GeminiService
+import com.abemedia.pawrelief.data.repository.AccountRepository
 import com.abemedia.pawrelief.data.repository.DogRepository
 import com.abemedia.pawrelief.notification.ReminderNotification
 import com.abemedia.pawrelief.data.repository.ReminderRepository
 import com.abemedia.pawrelief.data.repository.SymptomRepository
 import com.abemedia.pawrelief.data.repository.TriggerRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 enum class ThemeMode(val label: String) {
     LIGHT("Light"),
@@ -31,6 +36,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val symptomRepo = SymptomRepository()
     private val triggerRepo = TriggerRepository()
     private val reminderRepo = ReminderRepository()
+    private val accountRepo = AccountRepository()
 
     private var _userId: String? = null
     val userId: String? get() = _userId
@@ -140,6 +146,67 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _triggerLogs.value = emptyList()
         _reminders.value = emptyList()
         _selectedDogId.value = null
+    }
+
+    // --- Delete Account ---
+
+    private val _isDeletingAccount = MutableStateFlow(false)
+    val isDeletingAccount: StateFlow<Boolean> = _isDeletingAccount.asStateFlow()
+
+    private val _deleteAccountError = MutableStateFlow<String?>(null)
+    val deleteAccountError: StateFlow<String?> = _deleteAccountError.asStateFlow()
+
+    fun clearDeleteAccountError() { _deleteAccountError.value = null }
+
+    /**
+     * Permanently deletes the signed-in user's account in Supabase (their
+     * data and the login itself, via the same `delete_account` function the
+     * iOS app uses), then clears everything held on this device and ends the
+     * session. If the remote delete fails nothing local is touched and the
+     * user stays signed in so they can retry.
+     */
+    fun deleteAccount() {
+        val uid = _userId ?: run {
+            _deleteAccountError.value = "You're not signed in. Please sign in and try again."
+            return
+        }
+        if (_isDeletingAccount.value) return
+        _isDeletingAccount.value = true
+        _deleteAccountError.value = null
+        viewModelScope.launch {
+            try {
+                try {
+                    accountRepo.deleteAccount(uid)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("AppViewModel", "Failed to delete account", e)
+                    _deleteAccountError.value =
+                        "We couldn't delete your account. Please check your connection and try again."
+                    return@launch
+                }
+
+                // The account is gone — clear this device and end the session.
+                clearLocalAccountData()
+                accountRepo.signOut()
+            } finally {
+                _isDeletingAccount.value = false
+            }
+        }
+    }
+
+    private suspend fun clearLocalAccountData() {
+        val app = getApplication<Application>()
+        // Scheduled reminder notifications would otherwise still fire.
+        _reminders.value.forEach { ReminderNotification.cancelReminder(app, it.id) }
+        // Exported vet / analysis reports contain the pets' health data.
+        withContext(Dispatchers.IO) {
+            runCatching { File(app.cacheDir, "reports").deleteRecursively() }
+        }
+        _analysisCache.clear()
+        _analysisResult.value = null
+        _analysisError.value = null
+        clearUserData()
     }
 
     // --- Data Loading ---
