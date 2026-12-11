@@ -22,8 +22,8 @@ android {
         applicationId = "com.abemedia.pawrelief"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.1.1"
+        versionCode = 5
+        versionName = "1.2.0"
 
         manifestPlaceholders["API_KEY_1"] = localProperties.getProperty("API_KEY_1") ?: ""
         buildConfigField("String", "API_KEY_1", "\"${localProperties.getProperty("API_KEY_1")}\"")
