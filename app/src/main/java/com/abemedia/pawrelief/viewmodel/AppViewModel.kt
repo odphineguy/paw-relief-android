@@ -159,9 +159,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun clearDeleteAccountError() { _deleteAccountError.value = null }
 
     /**
-     * Permanently deletes the signed-in user's data in Supabase (same tables
-     * and order as the iOS app), then clears everything held on this device
-     * and signs out. If a remote delete fails nothing local is touched and the
+     * Permanently deletes the signed-in user's account in Supabase (their
+     * data and the login itself, via the same `delete_account` function the
+     * iOS app uses), then clears everything held on this device and ends the
+     * session. If the remote delete fails nothing local is touched and the
      * user stays signed in so they can retry.
      */
     fun deleteAccount() {
@@ -175,7 +176,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 try {
-                    accountRepo.deleteAccountData(uid)
+                    accountRepo.deleteAccount(uid)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -185,7 +186,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
 
-                // Remote data is gone — clear this device and end the session.
+                // The account is gone — clear this device and end the session.
                 clearLocalAccountData()
                 accountRepo.signOut()
             } finally {

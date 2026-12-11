@@ -4,15 +4,19 @@ import android.util.Log
 import com.abemedia.pawrelief.data.remote.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 
 /**
- * Account deletion — mirrors `SupabaseManager.deleteAccount()` in the iOS app.
+ * Account deletion. Same backend mechanism as the iOS app
+ * (`SupabaseManager.deleteAccount()`): the `delete_account` Postgres function.
  *
- * Every delete runs as the signed-in user with the anon key, so Row Level
- * Security limits it to that user's own rows. No service-role key is involved.
+ * Everything runs as the signed-in user with the anon key. The function is
+ * `security definer` on the server and only ever acts on `auth.uid()`, so no
+ * service-role key is involved.
  */
 class AccountRepository {
 
@@ -22,39 +26,61 @@ class AccountRepository {
     private data class DogIdRow(val id: String)
 
     /**
-     * Deletes all of the user's data in Supabase, in the same order as iOS:
-     * symptom logs, trigger logs and reminders for the user's dogs, then the
-     * dogs themselves, then the user's profile row.
+     * Permanently deletes the signed-in user's account:
      *
-     * Throws if any delete fails, so the caller can keep the user signed in
-     * and let them retry.
+     * 1. Removes their photos from Storage. Storage objects can't be deleted
+     *    from SQL, so this has to happen here, while the user still exists.
+     *    It is best effort: a failure is logged and does not block step 2.
+     * 2. Calls `delete_account()`, which in one transaction deletes the user's
+     *    pets (symptom logs, trigger logs, reminders and weight logs cascade),
+     *    their profile, and the login record in `auth.users`.
+     *
+     * Throws if step 2 fails, so the caller can keep the user signed in and
+     * let them retry. Nothing is deleted from the database in that case.
      */
-    suspend fun deleteAccountData(userId: String) {
-        // Fetch dog IDs from the DB (not local state) so nothing stale is missed.
-        val dogIds = client.from("dogs")
-            .select(columns = Columns.list("id")) { filter { eq("user_id", userId) } }
-            .decodeList<DogIdRow>()
-            .map { it.id }
+    suspend fun deleteAccount(userId: String) {
+        removePhotos(userId)
+        client.postgrest.rpc("delete_account")
+    }
 
-        if (dogIds.isNotEmpty()) {
-            client.from("symptom_logs").delete { filter { isIn("dog_id", dogIds) } }
-            client.from("trigger_logs").delete { filter { isIn("dog_id", dogIds) } }
-            client.from("reminders").delete { filter { isIn("dog_id", dogIds) } }
+    private suspend fun removePhotos(userId: String) {
+        // Pet photos: "<userId>/<file>" (current) and "pets/<userId>/<file>" (older builds).
+        bestEffort { removeFolder(PET_PHOTOS, userId) }
+        bestEffort { removeFolder(PET_PHOTOS, "pets/$userId") }
+
+        // Symptom photos: "symptoms/<dogId>/<file>".
+        bestEffort {
+            val dogIds = client.from("dogs")
+                .select(columns = Columns.list("id")) { filter { eq("user_id", userId) } }
+                .decodeList<DogIdRow>()
+                .map { it.id }
+            dogIds.forEach { dogId ->
+                bestEffort { removeFolder(SYMPTOM_PHOTOS, "symptoms/$dogId") }
+            }
         }
+    }
 
-        // weight_logs is written by the iOS app. Deleting a dog cascades to its
-        // weight logs; this also covers any row not tied to a remaining dog.
-        client.from("weight_logs").delete { filter { eq("user_id", userId) } }
+    private suspend fun removeFolder(bucket: String, folder: String) {
+        val api = client.storage.from(bucket)
+        val paths = api.list(folder) { limit = MAX_FILES_PER_FOLDER }
+            .map { "$folder/${it.name}" }
+        if (paths.isNotEmpty()) api.delete(paths)
+    }
 
-        client.from("dogs").delete { filter { eq("user_id", userId) } }
-
-        client.from("user_profiles").delete { filter { eq("user_id", userId) } }
+    private suspend fun bestEffort(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Photo cleanup step failed, continuing with account deletion", e)
+        }
     }
 
     /**
-     * Ends the session after the data is gone. If the server can't be reached
-     * the local session is cleared anyway, so the app never stays signed in to
-     * an account whose data was just deleted.
+     * Ends the session after the account is gone. The server may reject the
+     * sign-out because the user no longer exists; the local session is cleared
+     * regardless, so the app never stays signed in to a deleted account.
      */
     suspend fun signOut() {
         try {
@@ -62,8 +88,15 @@ class AccountRepository {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w("AccountRepository", "Remote sign out failed, clearing local session", e)
+            Log.w(TAG, "Remote sign out failed, clearing local session", e)
             client.auth.clearSession()
         }
+    }
+
+    private companion object {
+        const val TAG = "AccountRepository"
+        const val PET_PHOTOS = "pet-photos"
+        const val SYMPTOM_PHOTOS = "symptom-photos"
+        const val MAX_FILES_PER_FOLDER = 1000
     }
 }
