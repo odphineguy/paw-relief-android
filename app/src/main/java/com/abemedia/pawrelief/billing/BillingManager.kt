@@ -29,6 +29,8 @@ class BillingManager(context: Context) : PurchasesUpdatedListener {
                 .enablePrepaidPlans()
                 .build()
         )
+        // Billing Library 8+: reconnect to Play automatically when the service drops.
+        .enableAutoServiceReconnection()
         .build()
 
     private val _isPremium = MutableStateFlow(false)
@@ -57,7 +59,7 @@ class BillingManager(context: Context) : PurchasesUpdatedListener {
             }
 
             override fun onBillingServiceDisconnected() {
-                Log.w(TAG, "Billing service disconnected — will retry on next action")
+                Log.w(TAG, "Billing service disconnected — auto-reconnect will retry on next call")
             }
         })
     }
@@ -78,10 +80,16 @@ class BillingManager(context: Context) : PurchasesUpdatedListener {
             )
             .build()
 
-        billingClient.queryProductDetailsAsync(params) { result, productDetailsList ->
+        // Billing Library 8: the listener receives a QueryProductDetailsResult
+        // (fetched + unfetched products) instead of a plain list.
+        billingClient.queryProductDetailsAsync(params) { result, queryResult ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                val productDetailsList = queryResult.productDetailsList
                 _products.value = productDetailsList
                 Log.d(TAG, "Found ${productDetailsList.size} products")
+                queryResult.unfetchedProductList.forEach { unfetched ->
+                    Log.w(TAG, "Product not fetched: ${unfetched.productId} (status ${unfetched.statusCode})")
+                }
             } else {
                 Log.e(TAG, "Product query failed: ${result.debugMessage}")
             }

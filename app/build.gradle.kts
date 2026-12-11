@@ -116,7 +116,7 @@ dependencies {
     implementation("io.ktor:ktor-client-android:3.4.2")
 
     // Google Play Billing
-    implementation("com.android.billingclient:billing-ktx:7.1.1")
+    implementation("com.android.billingclient:billing-ktx:8.3.0")
 
     // Google Sign-In (Credential Manager)
     implementation("androidx.credentials:credentials:1.5.0")
